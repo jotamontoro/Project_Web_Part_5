@@ -25,7 +25,9 @@ export class SolicitacaoEmprestimo implements SolicitacaoProps {
     this.verificarPermissao(solicitanteId); SolicitacaoEmprestimo.validar(dados);
     this.nomeCompleto = dados.nomeCompleto.trim(); this.rendaMensal = dados.rendaMensal; this.valorSolicitado = dados.valorSolicitado;
     this.prazoMeses = dados.prazoMeses; this.situacaoProfissional = dados.situacaoProfissional; this.finalidade = dados.finalidade;
-    this.observacoes = dados.observacoes?.trim() || undefined; this.atualizadaEm = new Date().toISOString();
+    this.observacoes = dados.observacoes?.trim() || undefined;
+    const versaoAnterior = Date.parse(this.atualizadaEm ?? this.criadaEm);
+    this.atualizadaEm = new Date(Math.max(Date.now(), versaoAnterior + 1)).toISOString();
   }
   verificarPermissao(solicitanteId: string): void {
     if (this.solicitanteId !== solicitanteId) throw new PermissaoNegadaError('Você só pode alterar ou excluir suas próprias solicitações.');
@@ -47,7 +49,6 @@ export class SolicitacaoEmprestimo implements SolicitacaoProps {
     this.validarAnalista(analistaId);
     this.registrarAnalise(analistaId, false, parecer);
   }
-  /** Mantém a interface atual utilizada pelo caso de uso e pelo controller. */
   avaliar(analistaId: string, dados: DadosAnalise): void {
     if (dados.aprovada) this.aprovar(analistaId, dados.valorAprovado as number, dados.parecer);
     else this.reprovar(analistaId, dados.parecer);

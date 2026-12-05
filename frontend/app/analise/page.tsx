@@ -2,14 +2,15 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { ApiError, avaliarSolicitacao, buscarFila } from "@/lib/api";
+import { ApiError } from "@/lib/api";
+import { avaliarSolicitacao, type DadosAvaliacao } from "@/lib/solicitacoes-commands";
+import { buscarFila, type SolicitacaoFilaReadDto } from "@/lib/solicitacoes-queries";
 import { formatarData, formatarMoeda, rotuloFinalidade, rotuloSituacaoProfissional } from "@/lib/constants";
-import { SolicitacaoEmprestimo } from "@/lib/types";
 import { useIdentidade } from "@/lib/useIdentidade";
 
 export default function AnaliseCreditoPage() {
   const { id: analistaId, atualizar: atualizarAnalistaId } = useIdentidade("meu-analista-id");
-  const [fila, setFila] = useState<SolicitacaoEmprestimo[]>([]);
+  const [fila, setFila] = useState<SolicitacaoFilaReadDto[]>([]);
   const [carregando, setCarregando] = useState(true);
   const [atualizacao, setAtualizacao] = useState(0);
   const [erro, setErro] = useState("");
@@ -30,7 +31,7 @@ export default function AnaliseCreditoPage() {
     return () => controller.abort();
   }, [atualizacao]);
 
-  async function enviarAvaliacao(id: string, dados: { aprovada: boolean; valorAprovado?: number; parecer: string }) {
+  async function enviarAvaliacao(id: string, dados: DadosAvaliacao) {
     if (!analistaId.trim()) { setErro("Informe o seu identificador de analista."); return; }
     await avaliarSolicitacao(id, analistaId, dados); setSolicitacaoAberta(null); buscar();
   }
@@ -51,7 +52,7 @@ export default function AnaliseCreditoPage() {
   );
 }
 
-function FormularioAvaliacao({ valorSolicitado, onEnviar, onCancelar }: { valorSolicitado: number; onEnviar: (dados: { aprovada: boolean; valorAprovado?: number; parecer: string }) => Promise<void>; onCancelar: () => void }) {
+function FormularioAvaliacao({ valorSolicitado, onEnviar, onCancelar }: { valorSolicitado: number; onEnviar: (dados: DadosAvaliacao) => Promise<void>; onCancelar: () => void }) {
   const [aprovada, setAprovada] = useState(true);
   const [valorAprovado, setValorAprovado] = useState(String(valorSolicitado));
   const [parecer, setParecer] = useState("");

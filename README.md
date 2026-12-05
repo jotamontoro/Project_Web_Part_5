@@ -1,6 +1,50 @@
-# CredFácil — Parte 4 | Resiliência e monitoramento
+# CredFácil — Parte 5 | CQRS
 
-Projeto acadêmico de Programação Web 2. Next.js App Router 16, NestJS e Prisma/PostgreSQL. A parte 4 adiciona Error Boundaries e captura de exceções via SDK Sentry para uma instância local do GlitchTip.
+Projeto acadêmico de Programação Web 2 com Next.js, NestJS e Prisma/PostgreSQL.
+
+## Módulo de solicitações de empréstimo
+
+O módulo `backend/src/modules/solicitacoes/` separa as operações por intenção:
+
+- `commands/` recebe os contratos para criar uma solicitação, editar ou excluir um pedido pendente e registrar uma avaliação de crédito. Os handlers aplicam as regras de domínio e usam o repositório de escrita. A avaliação grava a decisão e a auditoria na mesma transação.
+- `queries/` reúne as consultas de detalhe, resumo, fila de análise e auditoria. Os handlers consultam um adaptador somente de leitura. O Prisma filtra, ordena e seleciona os campos necessários no banco. `dtos/` define as projeções retornadas pela API, com valores monetários numéricos e datas em ISO 8601.
+- `controllers/` valida as entradas HTTP e encaminha cada rota ao handler correspondente. O Next.js usa `lib/solicitacoes-commands.ts` para enviar alterações e `lib/solicitacoes-queries.ts` para buscar os dados das telas.
+
+### Fluxo de avaliação e leitura da fila
+
+```mermaid
+flowchart LR
+  Form["Next.js: confirmar avaliação"] --> Patch["PATCH /analise-credito/:id/avaliar"]
+  Patch --> Cmd["AvaliarSolicitacaoHandler"]
+  Cmd --> Dominio["Domínio: validar e registrar decisão"]
+  Dominio --> Escrita["Repositório de escrita"]
+  Escrita --> Pg[("PostgreSQL")]
+  Escrita -->|Decisão e auditoria gravadas| Confirmacao["HTTP 200 com { id }"]
+  Confirmacao --> Tela["Next.js: recarregar a fila"]
+  Tela --> Get["GET /analise-credito/fila"]
+  Get --> Query["ListarFilaAnaliseHandler"]
+  Query --> Leitura["Prisma: selecionar solicitações pendentes"]
+  Leitura -->|SELECT| Pg
+  Leitura --> DTO["SolicitacaoFilaReadDto[]"]
+  DTO --> Resultado["Next.js: exibir fila atualizada"]
+```
+
+| Operação | Rota | Resposta de sucesso |
+| --- | --- | --- |
+| Criar solicitação | `POST /solicitacoes` | `201 { id }` |
+| Editar solicitação pendente | `PUT /solicitacoes/:id` | `200 { id }` |
+| Excluir solicitação pendente | `DELETE /solicitacoes/:id` | `204` sem corpo |
+| Registrar decisão de crédito | `PATCH /analise-credito/:id/avaliar` | `200 { id }` |
+| Listar meus pedidos | `GET /solicitacoes` | `SolicitacaoResumoReadDto[]` |
+| Consultar um pedido próprio | `GET /solicitacoes/:id` | `SolicitacaoDetalheReadDto` |
+| Consultar a fila de análise | `GET /analise-credito/fila` | `SolicitacaoFilaReadDto[]` |
+| Consultar o histórico de decisões | `GET /analise-credito/:id/auditoria` | `AuditoriaReadDto[]` |
+
+Para verificar a entrega, instale as dependências em cada diretório com `npm ci`. No backend, execute `npm run prisma:generate`, `npm test` e `npm run test:e2e`. No frontend, execute `npm run lint` e `npm run build`.
+
+## Resiliência e monitoramento da Parte 4
+
+A parte 4 adicionou Error Boundaries e captura de exceções via SDK Sentry para uma instância local do GlitchTip.
 
 ## 1. GlitchTip (terminal WSL/Linux)
 

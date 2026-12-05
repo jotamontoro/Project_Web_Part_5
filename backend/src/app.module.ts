@@ -1,4 +1,4 @@
 import { Module } from '@nestjs/common';
-import { HttpModule } from './infra/http/http.module.js';
-@Module({ imports: [HttpModule] })
+import { SolicitacoesModule } from './modules/solicitacoes/solicitacoes.module.js';
+@Module({ imports: [SolicitacoesModule] })
 export class AppModule {}

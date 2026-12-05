@@ -1,9 +1,10 @@
 "use client";
 import { useState } from "react";
 import { FINALIDADES, SITUACOES_PROFISSIONAIS } from "@/lib/constants";
-import { DadosSolicitacao, SolicitacaoEmprestimo } from "@/lib/types";
+import type { DadosSolicitacao } from "@/lib/solicitacoes-commands";
+import type { SolicitacaoDetalheReadDto } from "@/lib/solicitacoes-queries";
 import { ApiError } from "@/lib/api";
-type Props = { inicial?: SolicitacaoEmprestimo; textoBotao: string; aoSalvar: (dados: DadosSolicitacao) => Promise<void> };
+type Props = { inicial?: SolicitacaoDetalheReadDto; textoBotao: string; aoSalvar: (dados: DadosSolicitacao) => Promise<void> };
 export default function SolicitacaoForm({ inicial, textoBotao, aoSalvar }: Props) {
   const [nomeCompleto,setNomeCompleto]=useState(inicial?.nomeCompleto ?? ""); const [rendaMensal,setRendaMensal]=useState(inicial ? String(inicial.rendaMensal) : "");
   const [valorSolicitado,setValorSolicitado]=useState(inicial ? String(inicial.valorSolicitado) : ""); const [prazoMeses,setPrazoMeses]=useState(String(inicial?.prazoMeses ?? 12));

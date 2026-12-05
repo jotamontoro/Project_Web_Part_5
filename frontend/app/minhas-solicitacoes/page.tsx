@@ -1,9 +1,15 @@
 "use client";
-import Link from "next/link"; import { useEffect, useState } from "react"; import { ApiError, excluirSolicitacao, listarMinhasSolicitacoes } from "@/lib/api"; import { formatarData, formatarMoeda, rotuloFinalidade, rotuloSituacaoProfissional } from "@/lib/constants"; import { SolicitacaoEmprestimo } from "@/lib/types"; import { useIdentidade } from "@/lib/useIdentidade";
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { ApiError } from "@/lib/api";
+import { excluirSolicitacaoPendente } from "@/lib/solicitacoes-commands";
+import { listarMinhasSolicitacoes, type SolicitacaoResumoReadDto } from "@/lib/solicitacoes-queries";
+import { formatarData, formatarMoeda, rotuloFinalidade, rotuloSituacaoProfissional } from "@/lib/constants";
+import { useIdentidade } from "@/lib/useIdentidade";
 type Consulta = {
   solicitanteId: string;
   atualizacao: number;
-  solicitacoes: SolicitacaoEmprestimo[];
+  solicitacoes: SolicitacaoResumoReadDto[];
   erro: string;
 };
 
@@ -41,7 +47,7 @@ export default function MinhasSolicitacoesPage() {
  async function excluir(id: string) {
    if (!window.confirm("Deseja realmente excluir esta solicitação?")) return;
    try {
-     await excluirSolicitacao(id, solicitanteId);
+     await excluirSolicitacaoPendente(id, solicitanteId);
      buscar();
    } catch (e) {
      const mensagem = e instanceof ApiError ? e.message : "Não foi possível excluir a solicitação.";

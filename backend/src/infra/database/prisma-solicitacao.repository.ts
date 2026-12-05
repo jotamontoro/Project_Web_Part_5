@@ -1,17 +1,18 @@
-import { Injectable, OnModuleDestroy } from '@nestjs/common';
-import { PrismaClient, Prisma } from '@prisma/client';
+import { Injectable } from '@nestjs/common';
+import { Prisma, type Solicitacao } from '@prisma/client';
 import { SolicitacaoRepository } from '../../domain/repositories/solicitacao.repository.js';
 import { SolicitacaoEmprestimo, SolicitacaoProps } from '../../domain/entities/solicitacao-emprestimo.js';
 import { RegistroAuditoria } from '../../domain/entities/registro-auditoria.js';
-import { RegraDeNegocioError } from '../../domain/errors/domain.errors.js';
+import { ConflitoError, RegraDeNegocioError } from '../../domain/errors/domain.errors.js';
 import { FinalidadeEmprestimo, SituacaoProfissional, StatusSolicitacao } from '../../domain/entities/enums.js';
 
-@Injectable()
-export class PrismaSolicitacaoRepository extends SolicitacaoRepository implements OnModuleDestroy {
-  private readonly prisma = new PrismaClient();
-  async onModuleDestroy() { await this.prisma.$disconnect(); }
+import { PrismaService } from './prisma.service.js';
 
-  private toDomain(row: any): SolicitacaoEmprestimo {
+@Injectable()
+export class PrismaSolicitacaoRepository extends SolicitacaoRepository {
+  constructor(private readonly prisma: PrismaService) { super(); }
+
+  private toDomain(row: Solicitacao): SolicitacaoEmprestimo {
     const props: SolicitacaoProps = {
       id: row.id, solicitanteId: row.solicitanteId, nomeCompleto: row.nomeCompleto,
       rendaMensal: Number(row.rendaMensal), valorSolicitado: Number(row.valorSolicitado),
@@ -40,17 +41,47 @@ export class PrismaSolicitacaoRepository extends SolicitacaoRepository implement
       analisadaEm: s.analise?.analisadaEm ? new Date(s.analise.analisadaEm) : null,
     };
   }
-  async listar() { return (await this.prisma.solicitacao.findMany({ orderBy: { criadaEm: 'desc' } })).map(r => this.toDomain(r)); }
-  async buscarPorId(id: string) { const r = await this.prisma.solicitacao.findUnique({ where: { id } }); return r ? this.toDomain(r) : null; }
-  async salvar(s: SolicitacaoEmprestimo) {
-    const data = this.toData(s);
-    await this.prisma.solicitacao.upsert({ where: { id: s.id }, create: { id: s.id, ...data }, update: data });
+  async buscarPorId(id: string) {
+    const row = await this.prisma.solicitacao.findUnique({ where: { id } });
+    return row ? this.toDomain(row) : null;
   }
-  async excluir(id: string) { await this.prisma.solicitacao.deleteMany({ where: { id, status: 'PENDENTE' } }); }
-  async salvarComAuditoria(s: SolicitacaoEmprestimo, registro: RegistroAuditoria) {
+
+  async criar(s: SolicitacaoEmprestimo): Promise<void> {
+    await this.prisma.$transaction(async tx => {
+      // Serializa a verificação e a criação para o mesmo solicitante.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(24105, hashtext(${s.solicitanteId}))`;
+      const pendente = await tx.solicitacao.findFirst({
+        where: { solicitanteId: s.solicitanteId, status: StatusSolicitacao.PENDENTE },
+        select: { id: true },
+      });
+      if (pendente) {
+        throw new ConflitoError('Você já possui uma solicitação em análise. Aguarde a conclusão antes de enviar outra.');
+      }
+      await tx.solicitacao.create({ data: { id: s.id, ...this.toData(s) } });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
+  }
+
+  async salvarEdicao(s: SolicitacaoEmprestimo, versao: string | undefined): Promise<void> {
+    const resultado = await this.prisma.solicitacao.updateMany({
+      where: {
+        id: s.id,
+        status: StatusSolicitacao.PENDENTE,
+        atualizadaEm: versao ? new Date(versao) : null,
+      },
+      data: this.toData(s),
+    });
+    if (resultado.count !== 1) throw new ConflitoError('A solicitação foi modificada. Atualize a página.');
+  }
+
+  async excluir(id: string): Promise<void> {
+    const resultado = await this.prisma.solicitacao.deleteMany({ where: { id, status: StatusSolicitacao.PENDENTE } });
+    if (resultado.count !== 1) throw new ConflitoError('A solicitação foi modificada. Atualize a página.');
+  }
+
+  async salvarComAuditoria(s: SolicitacaoEmprestimo, registro: RegistroAuditoria, versao: string | undefined): Promise<void> {
     await this.prisma.$transaction(async tx => {
       const changed = await tx.solicitacao.updateMany({
-        where: { id: s.id, status: registro.estadoAnterior },
+        where: { id: s.id, status: registro.estadoAnterior, atualizadaEm: versao ? new Date(versao) : null },
         data: this.toData(s),
       });
       if (changed.count !== 1) throw new RegraDeNegocioError('Solicitação não encontrada ou já analisada. Atualize a página.');
@@ -61,11 +92,5 @@ export class PrismaSolicitacaoRepository extends SolicitacaoRepository implement
         timestamp: new Date(registro.timestamp),
       } });
     });
-  }
-  async listarAuditoria(solicitacaoId: string): Promise<RegistroAuditoria[]> {
-    return (await this.prisma.auditoria.findMany({ where: { solicitacaoId }, orderBy: { timestamp: 'asc' } }))
-      .map(r => ({ idRegistro: r.idRegistro, solicitacaoId: r.solicitacaoId,
-        estadoAnterior: r.estadoAnterior as StatusSolicitacao, novoEstado: r.novoEstado as StatusSolicitacao,
-        autorId: r.autorId, justificativa: r.justificativa, timestamp: r.timestamp.toISOString() }));
   }
 }

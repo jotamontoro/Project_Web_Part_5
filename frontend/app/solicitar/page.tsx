@@ -1,3 +1,7 @@
 "use client";
-import Link from "next/link"; import { useRouter } from "next/navigation"; import { criarSolicitacao } from "@/lib/api"; import { useIdentidade } from "@/lib/useIdentidade"; import SolicitacaoForm from "@/components/SolicitacaoForm";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { criarSolicitacao } from "@/lib/solicitacoes-commands";
+import { useIdentidade } from "@/lib/useIdentidade";
+import SolicitacaoForm from "@/components/SolicitacaoForm";
 export default function SolicitarPage() { const router=useRouter(); const {id,atualizar}=useIdentidade("meu-solicitante-id"); return <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 px-6 py-10"><div><Link href="/" className="text-sm text-zinc-500 hover:underline">← voltar</Link><h1 className="mt-3 text-2xl font-semibold">Solicitar empréstimo</h1><p className="mt-1 text-sm text-zinc-500">Preencha os dados para encaminhar o pedido à análise de crédito.</p></div><label className="flex flex-col gap-1 text-sm">Seu identificador de solicitante<input className="rounded-lg border border-zinc-300 px-3 py-2.5" value={id} onChange={e=>atualizar(e.target.value)} placeholder="Ex.: cliente01"/><span className="text-xs text-zinc-400">Use o mesmo identificador para consultar, alterar ou excluir o pedido.</span></label><SolicitacaoForm textoBotao="Enviar solicitação" aoSalvar={async dados=>{if(!id.trim()) throw new Error("Informe seu identificador."); await criarSolicitacao(id,dados); router.push("/minhas-solicitacoes");}}/><p className="text-xs text-zinc-400">Protótipo acadêmico. Não informe CPF, dados bancários, senhas ou documentos reais.</p></main>; }
